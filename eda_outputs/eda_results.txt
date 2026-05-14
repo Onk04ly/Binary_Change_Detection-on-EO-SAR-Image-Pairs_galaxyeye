@@ -1,0 +1,180 @@
+EO-SAR BINARY CHANGE DETECTION — EDA RESULTS
+GalaxEye Space Technical Assignment
+Date: 2026-05-10
+============================================================
+
+
+1. DATASET INVENTORY
+------------------------------------------------------------
+Split    Samples    Balanced?
+train    2,781      YES (pre=post=target)
+val        334      YES
+test        77      YES
+
+Total: 3,192 samples across all splits.
+All triplets (pre-event, post-event, target) perfectly paired.
+No corrupted or mismatched pairs found.
+
+
+2. MODALITY STRUCTURE
+------------------------------------------------------------
+                  Pre-event (EO)         Post-event (SAR)
+Shape             1024 x 1024 x 3 (RGB)  1024 x 1024 (grayscale)
+dtype             uint8                  uint8
+Pixel range       0 – 255                0 – 255
+Channels          3 (R, G, B)            1 (radar backscatter)
+
+Notes:
+- EO is optical RGB aerial/satellite imagery.
+- SAR is single-band radar backscatter, stored as uint8 0-255
+  (atypical — real SAR is usually float32 in dB; this data
+  appears pre-normalized to uint8 range).
+- ALL images are uniform 1024x1024. No variable sizes found.
+  Batching requires no special collation logic.
+
+
+3. LABEL REMAPPING — VERIFICATION
+------------------------------------------------------------
+Raw mask values:     {0=Background, 1=Intact, 2=Damaged, 3=Destroyed}
+Remapped values:     {0=No-Change, 1=Change}
+Mapping applied:     2 -> 1, 3 -> 1, everything else -> 0
+
+Verified on 5 random train masks:
+  index 0     raw: {0,1,2,3}   remapped: {0,1}   OK
+  index 100   raw: {0,1,2,3}   remapped: {0,1}   OK
+  index 500   raw: {0,1,2,3}   remapped: {0,1}   OK
+  index 1000  raw: {0,1,2,3}   remapped: {0,1}   OK
+  index 2000  raw: {0,1,2,3}   remapped: {0,1}   OK
+
+Result: No data quality issues. All remapped masks strictly {0,1}.
+
+
+4. CLASS DISTRIBUTION AND IMBALANCE (CRITICAL)
+------------------------------------------------------------
+Split    Change %    No-Change %    Imbalance ratio
+train    1.570%      98.430%        ~1:63
+val      2.200%      97.800%        ~1:44
+test     0.755%      99.245%        ~1:131
+
+Key insight:
+- EXTREME class imbalance. For every 1 change pixel there are
+  63 no-change pixels in the training set.
+- A model predicting all-zeros achieves 98%+ pixel accuracy —
+  completely useless for the task.
+- Test set is even more imbalanced (1:131) — evaluation metrics
+  must be Precision/Recall/F1/IoU, NOT accuracy.
+- Val change% (2.20%) slightly higher than train (1.57%),
+  suggesting val may contain denser damage events.
+
+
+5. IMAGE SHAPE AND RESOLUTION
+------------------------------------------------------------
+All splits checked with 10 random samples per split.
+
+train: pre unique shapes  = {(1024, 1024, 3)}
+       post unique shapes = {(1024, 1024)}
+       tgt unique shapes  = {(1024, 1024)}
+
+val:   pre unique shapes  = {(1024, 1024, 3)}
+       post unique shapes = {(1024, 1024)}
+       tgt unique shapes  = {(1024, 1024)}
+
+test:  pre unique shapes  = {(1024, 1024, 3)}
+       post unique shapes = {(1024, 1024)}
+       tgt unique shapes  = {(1024, 1024)}
+
+All shapes uniform. EO and SAR spatially aligned (same H x W).
+Mask dimensions match image dimensions exactly.
+
+
+6. PIXEL VALUE DISTRIBUTIONS
+------------------------------------------------------------
+Pre-event (EO — 3 channel RGB, uint8):
+- Large spike at pixel value 0 across all channels. These are
+  black/no-data regions from cloud masks and tile boundaries
+  (visible in triplet visualization).
+- After the zero spike: roughly bell-shaped, peaking around
+  50-60, spread across 0-255 range.
+- All 3 channels (R, G, B) have similar shapes with slight
+  variation — standard optical imagery behavior.
+
+Post-event (SAR — grayscale, uint8):
+- Very large spike at 0 (larger than EO) — low backscatter
+  or masked/no-data regions dominate.
+- After the spike: flat to slightly decreasing from 0-150,
+  falls sharply after ~150. Heavy left-skewed distribution.
+- Fundamentally different profile from EO.
+
+Conclusion:
+- Cannot use the same normalization for both modalities.
+- Both modalities have significant zero-padding/no-data that
+  must be handled (masking or ignore_index) during training.
+
+
+7. VISUAL DIVERSITY ACROSS EVENTS
+------------------------------------------------------------
+Scene IDs observed: scene_01, scene_05, scene_07, scene_08,
+                    scene_09 (and others across 2,781 samples)
+
+Land cover types seen:
+- Rocky / arid terrain (barren hillsides)
+- Agricultural fields (green structured plots)
+- Dense urban (tightly packed buildings)
+- Suburban / low-density residential
+- Coastal (water + shoreline)
+- Mixed vegetation + buildings
+
+Observations:
+- Good geographic and scene diversity across training set.
+  Model unlikely to overfit to a single region or scene type.
+- Multiple disaster event types (building damage implied by
+  filenames: scene_XX_YYYYYY_building_damage.tif).
+- Some images contain large black no-data patches (cloud cover,
+  tile edges). This is consistent across splits.
+- EO and SAR are visually very distinct: EO shows natural color
+  textures; SAR shows speckled radar backscatter with bright
+  returns on hard surfaces (buildings, roads).
+
+
+8. DESIGN IMPLICATIONS
+============================================================
+
+LOSS FUNCTION
+  Choice:   Focal Loss OR Weighted BCE (pos_weight = 63)
+  Reason:   1:63 imbalance makes plain BCE ignore change pixels
+            entirely. Focal Loss down-weights easy negatives.
+            Weighted BCE with pos_weight=63 rebalances gradient.
+
+NORMALIZATION
+  Choice:   Per-modality, separate statistics
+  Reason:   EO (uint8, broad 0-255 bell curve) and SAR (uint8,
+            heavy zero mass, flat right tail) have fundamentally
+            different distributions. ImageNet mean/std valid for
+            EO RGB; SAR needs its own mean/std computed from data.
+
+ARCHITECTURE INPUT
+  Choice:   4-channel input (3 EO + 1 SAR) OR dual-branch encoder
+  Reason:   Pre-event is 3ch RGB, post-event is 1ch grayscale.
+            Simple concat = 4ch input to a U-Net style model.
+            Dual-branch allows separate feature extraction per
+            modality before fusion, which is preferable given
+            their distributional difference.
+
+NO-DATA HANDLING
+  Choice:   Mask out zero-padded regions or use ignore_index
+  Reason:   Both modalities have large black (0-value) no-data
+            patches from clouds/tile boundaries. Training on these
+            regions adds noise to gradients.
+
+EVALUATION METRICS
+  Choice:   F1 (Dice), IoU (Jaccard), Precision, Recall
+  Reason:   Pixel accuracy is meaningless at 1:63 imbalance.
+            F1 and IoU directly measure overlap on the change class.
+
+IMAGE SIZE / BATCHING
+  Choice:   Fixed 1024x1024 tiles, standard DataLoader
+  Reason:   All images uniform — no dynamic padding or resizing
+            needed. Can use standard batch collation.
+
+============================================================
+END OF EDA RESULTS

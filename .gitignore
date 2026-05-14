@@ -1,0 +1,41 @@
+# Virtual environment
+myenv/
+
+# Raw data (too large for GitHub)
+train/
+val/
+test/
+data/
+
+# Compressed data archives
+*.zip
+
+# Model checkpoints (large binary files)
+checkpoints/
+*.pth
+
+# Claude-specific files
+.claude/
+CLAUDE.md
+
+# Internal notebook generator scripts (generated .ipynb already committed)
+_append_viz_cells.py
+_create_kaggle_runner.py
+_create_kaggle_runner_arch2.py
+_create_kaggle_runner_arch3.py
+
+# Python cache
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Jupyter checkpoints
+.ipynb_checkpoints/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/

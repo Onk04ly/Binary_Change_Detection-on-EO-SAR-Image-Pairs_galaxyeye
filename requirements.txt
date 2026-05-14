@@ -1,0 +1,10 @@
+# Python 3.12.8
+numpy==2.4.4
+matplotlib==3.10.9
+pillow==12.2.0
+tifffile==2026.5.2
+rasterio==1.5.0
+jupyter==1.1.1
+torch==2.11.0+cpu
+torchvision==0.26.0+cpu
+segmentation-models-pytorch>=0.3.4
