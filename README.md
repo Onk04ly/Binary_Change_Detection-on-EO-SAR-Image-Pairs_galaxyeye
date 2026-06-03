@@ -216,9 +216,9 @@ Final trained checkpoints for all three architectures:
 
 | Architecture | Val IoU | Val F1 | Val Precision | Val Recall | Test IoU | Test F1 | Test Precision | Test Recall |
 |---|---|---|---|---|---|---|---|---|
-| Arch 1 — Single-Encoder UNet | — | — | — | — | — | — | — | — |
-| Arch 2 — Dual-Encoder Fusion | — | — | — | — | — | — | — | — |
-| Arch 3 — Dual-Encoder + Attention | — | — | — | — | — | — | — | — |
+| Arch 1 — Single-Encoder UNet | 0.1882 | 0.3168 | 0.2063 | 0.6821 | 0.0238 | 0.0465 | 0.0240 | 0.7237 |
+| Arch 2 — Dual-Encoder Fusion | 0.3354 | 0.5023 | 0.3660 | 0.8001 | 0.0646 | 0.1214 | 0.0704 | 0.4410 |
+| Arch 3 — Dual-Encoder + Attention | 0.4454 | 0.6163 | 0.5280 | 0.7401 | 0.0635 | 0.1194 | 0.1405 | 0.1038 |
 
 *Fill in after training completes.*
 
